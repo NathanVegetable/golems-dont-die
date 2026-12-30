@@ -225,6 +225,12 @@ public class GolemsDontDiePlugin extends Plugin
 	/** Set when a sighting was recorded this tick; routes rebuild once, at its end. */
 	private boolean routesChanged;
 
+	/** Set when a sighting has been saved that the network has not been given. */
+	private boolean networkBehind;
+
+	/** The routes the network was last built with. */
+	private List<int[]> appliedRoutes = Collections.emptyList();
+
 	/**
 	 * Whether a learned route is an obstacle. The answer can take a path search, and every
 	 * route used to be re-asked on every sighting - one search per stone of a crossing.
@@ -295,7 +301,10 @@ public class GolemsDontDiePlugin extends Plugin
 		loadKnowledge();
 		islandMemory.deserialise(setting(IslandMemory.MAP_KEY));
 		islandMemory.loadBundled();
-		applyLearnedRoutes();
+		routesChanged = false;
+		networkBehind = false;
+		// Whatever the routes are: the island map under them is another profile's too.
+		buildNetwork(obstacleKnowledge.learnedRoutes());
 		// Logged in, the golems come out now rather than at the next login.
 		loadAccount();
 	}
@@ -550,11 +559,23 @@ public class GolemsDontDiePlugin extends Plugin
 		obstacleData.playerCrossed(sighting);
 	}
 
-	/** Puts what this tick's sightings taught into the network, and saves it. */
+	/** Puts what sightings taught into the network, if it is anything the network does not have. */
 	private void applyLearnedRoutes()
 	{
-		routesChanged = false;
-		transports.setLearnedRoutes(obstacleKnowledge.learnedRoutes());
+		networkBehind = false;
+		// Most sightings are of a route already known, and only count it again.
+		List<int[]> routes = obstacleKnowledge.learnedRoutes();
+		if (Arrays.deepEquals(routes.toArray(), appliedRoutes.toArray()))
+		{
+			return;
+		}
+		buildNetwork(routes);
+	}
+
+	private void buildNetwork(List<int[]> routes)
+	{
+		appliedRoutes = routes;
+		transports.setLearnedRoutes(routes);
 		// A new route can lead onto a floor nothing else reaches: ground from now on.
 		worldMesh.admitTransportEnds(transports.all());
 		// The walks between spaces are kept through it; see WorldMesh.joinWhereWalked.
@@ -562,7 +583,16 @@ public class GolemsDontDiePlugin extends Plugin
 		setHomeRegions(transports.homeRegions());
 		// A new route into an instance can mean a new room golems may stand in.
 		instanceRoomTiles = instanceRooms();
-		saveLearnedObstacles();
+	}
+
+	/**
+	 * Whether a golem could use a route learned here. Kept on Wyrmscraig, none can use one learned
+	 * anywhere else, so those wait until the player is back or the setting is turned off.
+	 */
+	private boolean golemsRoamHere(WorldPoint player)
+	{
+		return !config.restrictGolemAmbition() || homeRegions.isEmpty()
+			|| player != null && homeRegions.contains(player.getRegionID());
 	}
 
 	/** {@link #isObstacle}, remembered per route for the session. */
@@ -691,7 +721,8 @@ public class GolemsDontDiePlugin extends Plugin
 		obstacleIndex.load();
 		obstacleVerdicts.clear();
 		obstacleKnowledge.setRouteFilter(this::isObstacleRoute);
-		transports.setLearnedRoutes(obstacleKnowledge.learnedRoutes());
+		appliedRoutes = obstacleKnowledge.learnedRoutes();
+		transports.setLearnedRoutes(appliedRoutes);
 		// Floors reached only by transports the land fill never had. See WorldMesh.
 		worldMesh.admitTransportEnds(transports.all());
 		// Every walk the island map knows, from scratch; afterwards only what each harvest reads.
@@ -823,10 +854,8 @@ public class GolemsDontDiePlugin extends Plugin
 			safely("saving obstacle data", () -> obstacleData.saveAndSend(null));
 			safely("saving learned routes", () ->
 			{
-				if (routesChanged)
-				{
-					applyLearnedRoutes();
-				}
+				routesChanged = false;
+				networkBehind = false;
 				saveLearnedObstacles();
 			});
 
@@ -3428,8 +3457,14 @@ public class GolemsDontDiePlugin extends Plugin
 		if (routesChanged && (sinceApplied < 0 || sinceApplied >= ROUTE_APPLY_TICKS))
 		{
 			routesAppliedTick = client.getTickCount();
-			applyLearnedRoutes();
+			routesChanged = false;
+			networkBehind = true;
+			saveLearnedObstacles();
 			obstacleData.save();
+		}
+		if (networkBehind && golemsRoamHere(me))
+		{
+			applyLearnedRoutes();
 		}
 
 		// Who is waiting at a quayside, who has just cast off, and who has landed.
