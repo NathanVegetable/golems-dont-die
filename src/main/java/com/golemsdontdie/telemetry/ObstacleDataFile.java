@@ -83,10 +83,6 @@ public final class ObstacleDataFile
 
 	private boolean changed;
 
-	/**
-	 * Held while writing, so that writes land in order. Always taken before this file's own lock,
-	 * which is let go before the disk is touched: the client thread adds crossings under it.
-	 */
 	private final Object writing = new Object();
 
 	/**
@@ -192,7 +188,7 @@ public final class ObstacleDataFile
 		}
 	}
 
-	/** Writes the file, if anything has been added or sent since it was last written. From any thread. */
+	/** Writes the file, if anything has been added or sent since it was last written. */
 	public void save()
 	{
 		synchronized (writing)

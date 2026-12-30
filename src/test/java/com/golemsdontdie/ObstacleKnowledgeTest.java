@@ -101,10 +101,6 @@ public class ObstacleKnowledgeTest
 		assertEquals("a settled obstacle's timing moved", 4, knowledge.ticksFor(here));
 	}
 
-	/**
-	 * The same hop from a tile or two away counts towards a route, and brings its instance flag. From
-	 * further off, from another floor, or by another object, it is another obstacle.
-	 */
 	@Test
 	public void neighbouringOriginsCountTogether()
 	{

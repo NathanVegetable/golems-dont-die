@@ -234,7 +234,6 @@ public class ObstacleDataFileTest
 			new int[][]{{0, 0, 0}, {2, 64, 0}, {4, 256, 0}}, new int[][]{{0, 839}}, 0, false, false);
 	}
 
-	/** The client thread adds crossings while the file is being written elsewhere, and must not wait. */
 	@Test(timeout = 20_000)
 	public void writingHoldsNobodyUp()
 	{

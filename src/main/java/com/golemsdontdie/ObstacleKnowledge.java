@@ -3,6 +3,7 @@ package com.golemsdontdie;
 import java.util.*;
 import java.util.function.*;
 import javax.inject.*;
+import lombok.Value;
 import lombok.extern.slf4j.*;
 import static com.golemsdontdie.RouteGeometry.span;
 
@@ -80,8 +81,7 @@ class ObstacleKnowledge
 	// routes become transports in that order, so each sighting renumbered every learned transport.
 	private final Map<Origin, List<int[]>> routes = new LinkedHashMap<>();
 
-	/** An obstacle and the tile it was used from. Text only in the profile, where it is as it prints. */
-	@lombok.Value
+	@Value
 	private static class Origin
 	{
 		int objectId;
@@ -440,11 +440,6 @@ class ObstacleKnowledge
 		return flags;
 	}
 
-	/**
-	 * This route and the same move from the origins around it. Asked for by key: reading every saved
-	 * route instead, for every saved route, froze the client for half a second once there were
-	 * eighteen hundred of them.
-	 */
 	private List<int[]> neighbours(int objectId, int fromX, int fromY, int fromPlane, int[] to)
 	{
 		List<int[]> same = new ArrayList<>();

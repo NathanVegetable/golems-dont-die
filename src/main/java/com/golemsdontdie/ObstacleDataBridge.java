@@ -105,7 +105,6 @@ class ObstacleDataBridge
 		}
 		else
 		{
-			// Off the client thread: the whole file is written each time, and it grows for good.
 			executor.execute(file::save);
 		}
 		sender.send(file, config.shareObstacleData(), now, after);
