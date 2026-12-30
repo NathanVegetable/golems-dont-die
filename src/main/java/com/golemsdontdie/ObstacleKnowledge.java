@@ -106,7 +106,8 @@ class ObstacleKnowledge
 	@lombok.Setter
 	private Predicate<int[]> routeFilter;
 
-	/** {@link #curves} as last saved, or null once they have changed. */
+	private static final String GZIP_BASE64_PREFIX = "H4sI";
+
 	private String savedCurves;
 
 	/** The recording performed for each object, chosen from {@link #curves}. */
@@ -653,10 +654,6 @@ class ObstacleKnowledge
 		}
 	}
 
-	/**
-	 * Gzipped, being long runs of small numbers: as text they outgrew what RuneLite will sync. Kept
-	 * until a curve changes, since most saves have none to add.
-	 */
 	String serialiseCurves()
 	{
 		if (savedCurves == null)
@@ -680,10 +677,9 @@ class ObstacleKnowledge
 		return Base64.getEncoder().encodeToString(out.toByteArray());
 	}
 
-	/** What {@link #zip} was given, or the text itself if it was saved before curves were zipped. */
 	private static String unzip(String saved)
 	{
-		if (!saved.startsWith(ZIPPED))
+		if (!saved.startsWith(GZIP_BASE64_PREFIX))
 		{
 			return saved;
 		}
@@ -703,9 +699,6 @@ class ObstacleKnowledge
 		}
 		return new String(out.toByteArray(), StandardCharsets.UTF_8);
 	}
-
-	/** How anything gzipped and base64'd starts. Text starts with an object id. */
-	private static final String ZIPPED = "H4sI";
 
 	private String curvesAsText()
 	{

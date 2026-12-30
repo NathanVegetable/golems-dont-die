@@ -40,13 +40,8 @@ class IslandMemory
 	/** Config key the serialised map is stored under. Plugin-written, so not a config item. */
 	static final String MAP_KEY = "islandMap";
 
-	/**
-	 * How many config values the map is shared out between. RuneLite will not sync one of 262,144
-	 * characters or more, and the map of a well travelled player is past that in one.
-	 */
 	static final int PARTS = 8;
 
-	/** The key of one part. The first is where the whole map used to be, and is still read from. */
 	static String partKey(int part)
 	{
 		return part == 0 ? MAP_KEY : MAP_KEY + part;
@@ -810,7 +805,6 @@ class IslandMemory
 
 	// ---- persistence ----
 
-	/** The whole memory by config key, each part readable without the others. */
 	Map<String, String> serialise()
 	{
 		Map<String, String> parts = new LinkedHashMap<>();
@@ -881,7 +875,7 @@ class IslandMemory
 		}
 	}
 
-	/** Restores a memory previously written by {@link #serialise()}, or whole under {@link #MAP_KEY}. */
+	/** Restores a memory previously written by {@link #serialise()}. */
 	void deserialise(UnaryOperator<String> setting)
 	{
 		clearRegions();
@@ -902,7 +896,6 @@ class IslandMemory
 			return;
 		}
 
-		// Added to the map only once all of it has been read, so a damaged part costs only itself.
 		Map<Long, long[]> regions = new HashMap<>();
 		Map<Long, long[]> seen = new HashMap<>();
 
@@ -993,7 +986,10 @@ class IslandMemory
 				}
 				dirty = true;
 			}
-			anchorRegionId = anchor == -1 ? anchorRegionId : anchor;
+			if (anchor != -1)
+			{
+				anchorRegionId = anchor;
+			}
 			this.regions.putAll(regions);
 			this.seen.keySet().removeAll(regions.keySet());
 			this.seen.putAll(seen);

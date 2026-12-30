@@ -8,13 +8,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** What is kept in the profile stays small enough for RuneLite to sync, and older saves still load. */
 public class SyncedSizeTest
 {
-	/** RuneLite's ConfigService.MAX_VALUE_LENGTH. */
-	private static final int MOST = 262144;
+	private static final int MAX_VALUE_LENGTH = 262144;
 
-	/** A map as it was saved before it was shared out: everything under one key. */
 	private static String wholeMap(int regions) throws IOException
 	{
 		Random random = new Random(1);
@@ -52,11 +49,11 @@ public class SyncedSizeTest
 	public void aMapTooBigForOneValueIsSharedOut() throws Exception
 	{
 		Map<String, String> old = Collections.singletonMap(IslandMemory.MAP_KEY, wholeMap(1000));
-		assertTrue("not too big to begin with", old.get(IslandMemory.MAP_KEY).length() >= MOST);
+		assertTrue("not too big to begin with", old.get(IslandMemory.MAP_KEY).length() >= MAX_VALUE_LENGTH);
 		Map<String, String> saved = load(old).serialise();
 		for (Map.Entry<String, String> part : saved.entrySet())
 		{
-			assertTrue(part.getKey() + " is too big to sync", part.getValue().length() < MOST);
+			assertTrue(part.getKey() + " is too big to sync", part.getValue().length() < MAX_VALUE_LENGTH);
 		}
 		IslandMemory again = load(saved);
 		for (int i = 0; i < 1000; i++)
@@ -91,11 +88,11 @@ public class SyncedSizeTest
 			text.append(object == 1 ? "" : ";").append(object).append("=1600|").append(steps).append('|').append(steps)
 				.append("|0:828:0|-1|");
 		}
-		assertTrue("not too big to begin with", text.length() >= MOST);
+		assertTrue("not too big to begin with", text.length() >= MAX_VALUE_LENGTH);
 		ObstacleKnowledge old = new ObstacleKnowledge();
 		old.deserialiseCurves(text.toString());
 		String saved = old.serialiseCurves();
-		assertTrue("too big to sync", saved.length() < MOST);
+		assertTrue("too big to sync", saved.length() < MAX_VALUE_LENGTH);
 		assertTrue("nothing was loaded", saved.length() > 1000);
 		ObstacleKnowledge again = new ObstacleKnowledge();
 		again.deserialiseCurves(saved);
