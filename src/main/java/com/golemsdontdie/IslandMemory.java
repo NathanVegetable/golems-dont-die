@@ -41,6 +41,23 @@ class IslandMemory
 	static final String MAP_KEY = "islandMap";
 
 	/**
+	 * How many config values the map is shared out between. RuneLite will not sync one of 262,144
+	 * characters or more, and the map of a well travelled player is past that in one.
+	 */
+	static final int PARTS = 8;
+
+	/** The key of one part. The first is where the whole map used to be, and is still read from. */
+	static String partKey(int part)
+	{
+		return part == 0 ? MAP_KEY : MAP_KEY + part;
+	}
+
+	private static int partOf(long key)
+	{
+		return Math.floorMod((int) (key >> 8), PARTS);
+	}
+
+	/**
 	 * The island map shipped with the plugin, covering the nine regions around the crafting
 	 * site. Built from Shortest Path's world collision map - generated from the cache with XTEA
 	 * keys the local key file lacks for these regions - and cross-checked tile by tile against
@@ -793,14 +810,40 @@ class IslandMemory
 
 	// ---- persistence ----
 
+	/** The whole memory by config key, each part readable without the others. */
+	Map<String, String> serialise()
+	{
+		Map<String, String> parts = new LinkedHashMap<>();
+		for (int part = 0; part < PARTS; part++)
+		{
+			String encoded = serialise(part);
+			if (encoded == null)
+			{
+				return Collections.emptyMap();
+			}
+			parts.put(partKey(part), encoded);
+		}
+		dirty = false;
+		return parts;
+	}
+
+	private static Map<Long, long[]> inPart(Map<Long, long[]> all, int part)
+	{
+		Map<Long, long[]> mine = new TreeMap<>(all);
+		mine.keySet().removeIf(key -> partOf(key) != part);
+		return mine;
+	}
+
 	/**
-	 * Encodes the whole memory as one string: anchor, then each region-plane's bits, gzipped
+	 * Encodes one part as one string: anchor, then each region-plane's bits, gzipped
 	 * and base64'd. Compression is not a nicety - a region is 1KB of flags and a passability
 	 * map is overwhelmingly long runs of "walkable", so it deflates to a fraction, which is the
 	 * difference between a config value and an abuse of one.
 	 */
-	String serialise()
+	private String serialise(int part)
 	{
+		Map<Long, long[]> regions = inPart(this.regions, part);
+		Map<Long, long[]> seen = inPart(this.seen, part);
 		try
 		{
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -829,34 +872,44 @@ class IslandMemory
 					}
 				}
 			}
-			dirty = false;
 			return Base64.getEncoder().encodeToString(out.toByteArray());
 		}
 		catch (IOException e)
 		{
 			log.warn("Could not save island map", e);
-			return "";
+			return null;
 		}
 	}
 
-	/** Restores a memory previously written by {@link #serialise()}. */
-	void deserialise(String encoded)
+	/** Restores a memory previously written by {@link #serialise()}, or whole under {@link #MAP_KEY}. */
+	void deserialise(UnaryOperator<String> setting)
 	{
 		clearRegions();
 		harvested.clear();
 		seen.clear();
 		anchorRegionId = -1;
 		dirty = false;
+		for (int part = 0; part < PARTS; part++)
+		{
+			read(setting.apply(partKey(part)));
+		}
+	}
 
+	private void read(String encoded)
+	{
 		if (encoded == null || encoded.isEmpty())
 		{
 			return;
 		}
 
+		// Added to the map only once all of it has been read, so a damaged part costs only itself.
+		Map<Long, long[]> regions = new HashMap<>();
+		Map<Long, long[]> seen = new HashMap<>();
+
 		try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(encoded)));
 			 DataInputStream data = new DataInputStream(gz))
 		{
-			anchorRegionId = data.readInt();
+			int anchor = data.readInt();
 			int count = data.readInt();
 			for (int i = 0; i < count; i++)
 			{
@@ -884,7 +937,6 @@ class IslandMemory
 					continue;
 				}
 				regions.put(key, words);
-				held(key);
 				// Deliberately not added to `harvested`: a restored region is re-scanned
 				// once when it next loads, so map edits heal themselves.
 			}
@@ -941,14 +993,17 @@ class IslandMemory
 				}
 				dirty = true;
 			}
+			anchorRegionId = anchor == -1 ? anchorRegionId : anchor;
+			this.regions.putAll(regions);
+			this.seen.keySet().removeAll(regions.keySet());
+			this.seen.putAll(seen);
+			regions.keySet().forEach(this::held);
 			log.debug("Loaded island map: anchor {}, {} region-planes, {} partly read", anchorRegionId,
 				regions.size(), seen.size());
 		}
 		catch (IOException | RuntimeException e)
 		{
-			log.warn("Island map unreadable, starting fresh", e);
-			clearRegions();
-			anchorRegionId = -1;
+			log.warn("Part of the island map unreadable, going without it", e);
 		}
 	}
 

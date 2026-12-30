@@ -1,7 +1,10 @@
 package com.golemsdontdie;
 
+import java.io.*;
+import java.nio.charset.*;
 import java.util.*;
 import java.util.function.*;
+import java.util.zip.*;
 import javax.inject.*;
 import lombok.extern.slf4j.*;
 import static com.golemsdontdie.RouteGeometry.span;
@@ -102,6 +105,9 @@ class ObstacleKnowledge
 	 */
 	@lombok.Setter
 	private Predicate<int[]> routeFilter;
+
+	/** {@link #curves} as last saved, or null once they have changed. */
+	private String savedCurves;
 
 	/** The recording performed for each object, chosen from {@link #curves}. */
 	private final Map<Integer, MotionCurve> chosenCurves = new HashMap<>();
@@ -647,7 +653,61 @@ class ObstacleKnowledge
 		}
 	}
 
+	/**
+	 * Gzipped, being long runs of small numbers: as text they outgrew what RuneLite will sync. Kept
+	 * until a curve changes, since most saves have none to add.
+	 */
 	String serialiseCurves()
+	{
+		if (savedCurves == null)
+		{
+			savedCurves = zip(curvesAsText());
+		}
+		return savedCurves;
+	}
+
+	private static String zip(String text)
+	{
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		try (GZIPOutputStream gz = new GZIPOutputStream(out))
+		{
+			gz.write(text.getBytes(StandardCharsets.UTF_8));
+		}
+		catch (IOException e)
+		{
+			throw new UncheckedIOException(e);
+		}
+		return Base64.getEncoder().encodeToString(out.toByteArray());
+	}
+
+	/** What {@link #zip} was given, or the text itself if it was saved before curves were zipped. */
+	private static String unzip(String saved)
+	{
+		if (!saved.startsWith(ZIPPED))
+		{
+			return saved;
+		}
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(saved))))
+		{
+			byte[] buffer = new byte[8192];
+			for (int read = gz.read(buffer); read != -1; read = gz.read(buffer))
+			{
+				out.write(buffer, 0, read);
+			}
+		}
+		catch (IOException | IllegalArgumentException e)
+		{
+			log.warn("Recorded motions unreadable, starting fresh", e);
+			return "";
+		}
+		return new String(out.toByteArray(), StandardCharsets.UTF_8);
+	}
+
+	/** How anything gzipped and base64'd starts. Text starts with an object id. */
+	private static final String ZIPPED = "H4sI";
+
+	private String curvesAsText()
 	{
 		// One entry per recording, oldest first, so an object with several repeats its id. Files
 		// written when only one was kept read back unchanged.
@@ -670,11 +730,12 @@ class ObstacleKnowledge
 	{
 		curves.clear();
 		chosenCurves.clear();
+		savedCurves = null;
 		if (saved == null || saved.isEmpty())
 		{
 			return;
 		}
-		for (String entry : saved.split(";"))
+		for (String entry : unzip(saved).split(";"))
 		{
 			int split = entry.indexOf('=');
 			if (split <= 0)
@@ -699,6 +760,7 @@ class ObstacleKnowledge
 
 	private void addCurve(int objectId, MotionCurve curve)
 	{
+		savedCurves = null;
 		List<MotionCurve> kept = curves.computeIfAbsent(objectId, k -> new ArrayList<>());
 		// A recording that knows which way the player faced supersedes every one that does not,
 		// or the older ones outvote it and the golem keeps facing forwards down the rockslide.
