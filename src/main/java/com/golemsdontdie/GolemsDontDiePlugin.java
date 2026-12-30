@@ -225,10 +225,8 @@ public class GolemsDontDiePlugin extends Plugin
 	/** Set when a sighting was recorded this tick; routes rebuild once, at its end. */
 	private boolean routesChanged;
 
-	/** Set when a sighting has been saved that the network has not been given. */
 	private boolean networkBehind;
 
-	/** The routes the network was last built with. */
 	private List<int[]> appliedRoutes = Collections.emptyList();
 
 	/**
@@ -303,7 +301,6 @@ public class GolemsDontDiePlugin extends Plugin
 		islandMemory.loadBundled();
 		routesChanged = false;
 		networkBehind = false;
-		// Whatever the routes are: the island map under them is another profile's too.
 		buildNetwork(obstacleKnowledge.learnedRoutes());
 		// Logged in, the golems come out now rather than at the next login.
 		loadAccount();
@@ -559,11 +556,9 @@ public class GolemsDontDiePlugin extends Plugin
 		obstacleData.playerCrossed(sighting);
 	}
 
-	/** Puts what sightings taught into the network, if it is anything the network does not have. */
 	private void applyLearnedRoutes()
 	{
 		networkBehind = false;
-		// Most sightings are of a route already known, and only count it again.
 		List<int[]> routes = obstacleKnowledge.learnedRoutes();
 		if (Arrays.deepEquals(routes.toArray(), appliedRoutes.toArray()))
 		{
@@ -585,14 +580,10 @@ public class GolemsDontDiePlugin extends Plugin
 		instanceRoomTiles = instanceRooms();
 	}
 
-	/**
-	 * Whether a golem could use a route learned here. Kept on Wyrmscraig, none can use one learned
-	 * anywhere else, so those wait until the player is back or the setting is turned off.
-	 */
 	private boolean golemsRoamHere(WorldPoint player)
 	{
 		return !config.restrictGolemAmbition() || homeRegions.isEmpty()
-			|| player != null && homeRegions.contains(player.getRegionID());
+			|| (player != null && homeRegions.contains(player.getRegionID()));
 	}
 
 	/** {@link #isObstacle}, remembered per route for the session. */

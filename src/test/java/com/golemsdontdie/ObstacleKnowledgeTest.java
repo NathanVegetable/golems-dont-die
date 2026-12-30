@@ -47,7 +47,6 @@ public class ObstacleKnowledgeTest
 		assertFalse("a pipe of the same kind elsewhere opened too", knowledge.isUnlocked(elsewhere));
 	}
 
-	/** A route used again is only counted again: the network has nothing new to be built with. */
 	@Test
 	public void anotherCrossingOfAKnownRouteChangesNoRoute()
 	{
