@@ -391,23 +391,9 @@ class ObstacleKnowledge
 	private int sightingsFor(int objectId, int fromX, int fromY, int fromPlane, int[] to)
 	{
 		int total = 0;
-		for (Map.Entry<String, List<int[]>> e : routes.entrySet())
+		for (int[] same : neighbours(objectId, fromX, fromY, fromPlane, to))
 		{
-			String[] key = e.getKey().split(",");
-			int otherX = Integer.parseInt(key[1]);
-			int otherY = Integer.parseInt(key[2]);
-			if (Integer.parseInt(key[0]) != objectId || Integer.parseInt(key[3]) != fromPlane
-				|| Math.abs(otherX - fromX) > NEIGHBOUR_ORIGIN || Math.abs(otherY - fromY) > NEIGHBOUR_ORIGIN)
-			{
-				continue;
-			}
-			for (int[] other : e.getValue())
-			{
-				if (other[2] == to[2] && other[0] - otherX == to[0] - fromX && other[1] - otherY == to[1] - fromY)
-				{
-					total += other[3];
-				}
-			}
+			total += same[3];
 		}
 		return total;
 	}
@@ -420,25 +406,36 @@ class ObstacleKnowledge
 	private int flagsFor(int objectId, int fromX, int fromY, int fromPlane, int[] to)
 	{
 		int flags = to[4];
-		for (Map.Entry<String, List<int[]>> e : routes.entrySet())
+		for (int[] same : neighbours(objectId, fromX, fromY, fromPlane, to))
 		{
-			String[] key = e.getKey().split(",");
-			int otherX = Integer.parseInt(key[1]);
-			int otherY = Integer.parseInt(key[2]);
-			if (Integer.parseInt(key[0]) != objectId || Integer.parseInt(key[3]) != fromPlane
-				|| Math.abs(otherX - fromX) > NEIGHBOUR_ORIGIN || Math.abs(otherY - fromY) > NEIGHBOUR_ORIGIN)
+			flags |= same[4];
+		}
+		return flags;
+	}
+
+	/**
+	 * This route and the same move from the origins around it. Asked for by key: reading every saved
+	 * route instead, for every saved route, froze the client for half a second once there were
+	 * eighteen hundred of them.
+	 */
+	private List<int[]> neighbours(int objectId, int fromX, int fromY, int fromPlane, int[] to)
+	{
+		List<int[]> same = new ArrayList<>();
+		for (int dx = -NEIGHBOUR_ORIGIN; dx <= NEIGHBOUR_ORIGIN; dx++)
+		{
+			for (int dy = -NEIGHBOUR_ORIGIN; dy <= NEIGHBOUR_ORIGIN; dy++)
 			{
-				continue;
-			}
-			for (int[] other : e.getValue())
-			{
-				if (other[2] == to[2] && other[0] - otherX == to[0] - fromX && other[1] - otherY == to[1] - fromY)
+				for (int[] other : routes.getOrDefault(routeKey(objectId, fromX + dx, fromY + dy, fromPlane),
+					Collections.emptyList()))
 				{
-					flags |= other[4];
+					if (other[2] == to[2] && other[0] - dx == to[0] && other[1] - dy == to[1])
+					{
+						same.add(other);
+					}
 				}
 			}
 		}
-		return flags;
+		return same;
 	}
 
 	private static String routeKey(int objectId, int x, int y, int plane)
